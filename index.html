@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mesin Bensin 4-Tak — 3D Explainer</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:linear-gradient(180deg,#bfe3f7 0%,#dff2fd 45%,#eef9ff 100%);color:#123}
+  #scene{position:fixed;inset:0;touch-action:none}
+  .card{background:rgba(38,54,72,.88);color:#fff;border-radius:16px;box-shadow:0 6px 20px rgba(20,50,80,.25);backdrop-filter:blur(4px)}
+  #hudTop{position:fixed;top:10px;left:10px;right:10px;display:flex;gap:8px;z-index:5;pointer-events:none}
+  #titleCard{flex:1.25;padding:10px 12px;display:flex;align-items:center;gap:10px}
+  #badge{background:#ffd21f;color:#111;font-weight:900;font-size:12px;line-height:1.15;padding:6px 8px;border-radius:8px;text-align:center}
+  #titleCard h1{font-size:16px;margin:0;letter-spacing:.4px}
+  #stepLabel{color:#ff7a3c;font-weight:800;font-size:13px;margin-top:2px}
+  #statCard{flex:1;padding:8px 12px;text-align:right}
+  #deg{font-size:24px;font-weight:900;line-height:1}
+  #degSub{font-size:11px;opacity:.85;margin:2px 0 6px}
+  .barRow{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;justify-content:flex-end;margin-top:3px}
+  .bar{width:62%;height:7px;background:rgba(255,255,255,.22);border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;width:10%;border-radius:99px;background:linear-gradient(90deg,#ffb03a,#ff4d1f);transition:width .12s linear}
+  #narasi{position:fixed;left:12px;right:12px;bottom:196px;z-index:5;padding:12px 16px;text-align:center;
+    font-size:17px;font-weight:700;line-height:1.45;pointer-events:none}
+  #narasi .w{opacity:.38;transition:opacity .15s,color .15s}
+  #narasi .w.on{opacity:1;color:#ffd21f}
+  #panel{position:fixed;left:10px;right:10px;bottom:10px;z-index:6;padding:12px}
+  #scrub{width:100%;height:26px;accent-color:#ff6a1f;margin:0}
+  .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  button{border:0;border-radius:99px;padding:9px 13px;font-weight:800;font-size:13px;background:rgba(255,255,255,.16);
+    color:#fff;cursor:pointer;font-family:inherit}
+  button:active{transform:scale(.96)}
+  button.aktif{background:#ff6a1f;color:#fff}
+  button.kuning{background:#ffd21f;color:#111}
+  button.nyala{background:#2fbf71;color:#fff}
+  #hint{position:fixed;top:104px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;color:rgba(20,60,90,.55);z-index:4;pointer-events:none}
+  @media (max-height:640px){#narasi{bottom:186px;font-size:15px}#titleCard h1{font-size:14px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="scene"></div>
+<div id="hudTop">
+  <div class="card" id="titleCard">
+    <div id="badge">3D<br>EXPLAINER</div>
+    <div><h1>MESIN BENSIN 4-TAK</h1><div id="stepLabel">● Intro</div></div>
+  </div>
+  <div class="card" id="statCard">
+    <div id="deg">0°</div><div id="degSub">Putaran Kruk 0/2</div>
+    <div class="barRow">TEK <span class="bar"><i id="barTek"></i></span></div>
+    <div class="barRow">SUHU <span class="bar"><i id="barSuhu"></i></span></div>
+  </div>
+</div>
+<div id="hint">Seret untuk putar 3D · Cubit untuk zoom</div>
+<div class="card" id="narasi"></div>
+<div class="card" id="panel">
+  <input id="scrub" type="range" min="0" max="720" step="0.1" value="0">
+  <div class="row" id="babakRow">
+    <button data-babak="-1">Intro</button>
+    <button data-babak="0">1. Hisap</button>
+    <button data-babak="1">2. Kompresi</button>
+    <button data-babak="2">3. Usaha</button>
+    <button data-babak="3">4. Buang</button>
+  </div>
+  <div class="row">
+    <button id="btnPlay" class="kuning">⏸ Pause</button>
+    <button id="btnSpeed">1×</button>
+    <button id="btnCut">Cutaway</button>
+    <button id="btnLabel">Label</button>
+    <button id="btnSfx">🔇 SFX</button>
+    <button id="btnCam">Auto Cam</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------- renderer / scene / camera ---------- */
+const wrap = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xd8f0fc, 18, 34);
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(4.6, 1.6, 8.6);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.1, 0);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 4.5; controls.maxDistance = 16;
+controls.maxPolarAngle = Math.PI * 0.62;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9fc8e8, 1.05));
+const sun = new THREE.DirectionalLight(0xfff2d8, 2.4);
+sun.position.set(5, 8, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xbfe0ff, 0.7);
+fill.position.set(-6, 3, 4); scene.add(fill);
+
+/* ---------- material ---------- */
+const M = {
+  kuning : new THREE.MeshStandardMaterial({ color:0xf5b921, roughness:.45, metalness:.25 }),
+  kuning2: new THREE.MeshStandardMaterial({ color:0xe09a12, roughness:.5,  metalness:.25 }),
+  merah  : new THREE.MeshStandardMaterial({ color:0xe33b1f, roughness:.4,  metalness:.15 }),
+  baja   : new THREE.MeshStandardMaterial({ color:0xc9d2da, roughness:.28, metalness:.9 }),
+  bajaGelap:new THREE.MeshStandardMaterial({ color:0x59636e, roughness:.4, metalness:.85 }),
+  alum   : new THREE.MeshStandardMaterial({ color:0xe8edf1, roughness:.22, metalness:.85 }),
+  hitam  : new THREE.MeshStandardMaterial({ color:0x22282e, roughness:.6,  metalness:.4 }),
+  putih  : new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.35, metalness:.05 }),
+  biru   : new THREE.MeshStandardMaterial({ color:0x2f7fd6, roughness:.4,  metalness:.3 }),
+  kaca   : new THREE.MeshStandardMaterial({ color:0xaadcf5, roughness:.1, metalness:.1, transparent:true, opacity:.28, side:THREE.DoubleSide }),
+};
+function box(w,h,d,mat,x=0,y=0,z=0){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true; return m;
+}
+function cyl(rt,rb,h,mat,x=0,y=0,z=0,seg=28){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true; return m;
+}
+
+/* ---------- lantai studio ---------- */
+const lantai = new THREE.Mesh(new THREE.CircleGeometry(9, 48),
+  new THREE.MeshStandardMaterial({ color:0xcfe9f7, roughness:.95 }));
+lantai.rotation.x = -Math.PI/2; lantai.position.y = -2.85; lantai.receiveShadow = true;
+scene.add(lantai);
+
+/* ---------- mesin ---------- */
+const mesin = new THREE.Group(); scene.add(mesin);
+const blokParts = [];   // untuk mode cutaway
+
+// blok silinder cutaway: dinding kiri/kanan/belakang + tepian merah di potongan depan
+const dindingKiri  = box(0.55, 3.4, 2.0, M.kuning, -1.28, 0.55, 0);
+const dindingKanan = box(0.55, 3.4, 2.0, M.kuning,  1.28, 0.55, 0);
+const dindingBlk   = box(3.1, 3.4, 0.45, M.kuning2, 0, 0.55, -0.85);
+const tepiKiri  = box(0.14, 3.4, 0.14, M.merah, -1.0, 0.55, 0.95);
+const tepiKanan = box(0.14, 3.4, 0.14, M.merah,  1.0, 0.55, 0.95);
+const bakOli    = box(3.1, 0.75, 2.0, M.kuning2, 0, -1.75, 0);
+const tepiBawah = box(3.1, 0.14, 0.14, M.merah, 0, -1.36, 0.95);
+[dindingKiri,dindingKanan,dindingBlk,tepiKiri,tepiKanan,bakOli,tepiBawah].forEach(p=>{mesin.add(p);blokParts.push(p);});
+
+// sirip pendingin
+for(let i=0;i<5;i++){
+  const y = 1.95 - i*0.42;
+  const s1 = box(0.28,0.12,2.15,M.kuning2,-1.62,y,0), s2 = box(0.28,0.12,2.15,M.kuning2,1.62,y,0);
+  mesin.add(s1,s2); blokParts.push(s1,s2);
+}
+// liner silinder kaca
+const liner = cyl(0.98,0.98,3.0,M.kaca,0,0.75,0,40); liner.castShadow=false; mesin.add(liner);
+
+// kepala silinder
+const kepala = box(3.1, 0.62, 2.0, M.kuning, 0, 2.56, 0);
+const tepiKepala = box(3.1, 0.13, 0.13, M.merah, 0, 2.28, 0.95);
+const tutupAtas = box(2.2, 0.34, 1.5, M.hitam, 0, 3.04, 0);
+mesin.add(kepala, tepiKepala, tutupAtas); blokParts.push(kepala, tepiKepala, tutupAtas);
+// baut kepala
+[[-1.35,.8],[1.35,.8],[-1.35,-.8],[1.35,-.8]].forEach(([x,z])=>mesin.add(cyl(.09,.09,.16,M.bajaGelap,x,2.92,z,6)));
+
+/* piston + ring + pin */
+const piston = new THREE.Group(); mesin.add(piston);
+const badanPiston = cyl(0.93,0.93,0.78,M.alum,0,0.18,0,40); piston.add(badanPiston);
+[0.42,0.28,0.14].forEach(y=>{
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.93,0.035,10,44), M.hitam);
+  ring.rotation.x = Math.PI/2; ring.position.y = y; piston.add(ring);
+});
+const pinPiston = cyl(0.14,0.14,1.1,M.baja,0,-0.18,0); pinPiston.rotation.x = Math.PI/2; piston.add(pinPiston);
+
+/* stang piston */
+const stang = new THREE.Group(); mesin.add(stang);
+const batangStang = box(0.34, 1, 0.3, M.baja, 0, 0.5, 0); stang.add(batangStang);
+const mataKecil = cyl(0.26,0.26,0.36,M.bajaGelap,0,1,0); mataKecil.rotation.x = Math.PI/2; stang.add(mataKecil);
+const mataBesar = cyl(0.34,0.34,0.4,M.bajaGelap,0,0,0);  mataBesar.rotation.x = Math.PI/2; stang.add(mataBesar);
+
+/* poros engkol + flywheel */
+const KRUK_Y = -1.15, R = 0.55, L = 1.85;
+const kruk = new THREE.Group(); kruk.position.set(0, KRUK_Y, 0); mesin.add(kruk);
+const poros = cyl(0.17,0.17,2.9,M.baja,0,0,0); poros.rotation.x = Math.PI/2; kruk.add(poros);
+[-0.34,0.34].forEach(z=>{
+  const web = box(0.62,1.5,0.2,M.bajaGelap,0,-0.12,z); kruk.add(web);
+  const pemberat = cyl(0.52,0.52,0.2,M.hitam,0,-0.62,z,24); pemberat.rotation.x = Math.PI/2; kruk.add(pemberat);
+});
+const pinKruk = cyl(0.15,0.15,0.9,M.baja,0,R,0); pinKruk.rotation.x = Math.PI/2; kruk.add(pinKruk);
+const flywheel = new THREE.Group(); flywheel.position.z = 1.55; kruk.add(flywheel);
+const roda = cyl(0.95,0.95,0.24,M.hitam,0,0,0,40); roda.rotation.x = Math.PI/2; flywheel.add(roda);
+const ringRoda = new THREE.Mesh(new THREE.TorusGeometry(0.95,0.09,12,48), M.bajaGelap); flywheel.add(ringRoda);
+for(let i=0;i<4;i++){
+  const jari = box(0.16,1.55,0.1,M.bajaGelap,0,0,0.14); jari.rotation.z = i*Math.PI/4; flywheel.add(jari);
+}
+const hub = cyl(0.24,0.24,0.34,M.merah,0,0,0.05); hub.rotation.x = Math.PI/2; flywheel.add(hub);
+
+/* katup + pegas */
+function buatKatup(x, warnaKepala){
+  const g = new THREE.Group(); g.position.set(x, 0, 0); mesin.add(g);
+  const batang = cyl(0.07,0.07,1.15,M.baja,0,2.85,0); g.add(batang);
+  const kepalaK = cyl(0.3,0.17,0.16,warnaKepala,0,2.24,0,24); g.add(kepalaK);
+  const retainer = cyl(0.24,0.24,0.08,M.bajaGelap,0,3.28,0); g.add(retainer);
+  const pegas = new THREE.Group(); g.add(pegas);
+  for(let i=0;i<6;i++){
+    const lilit = new THREE.Mesh(new THREE.TorusGeometry(0.21,0.032,8,24), M.bajaGelap);
+    lilit.rotation.x = Math.PI/2; lilit.position.y = 2.72 + i*0.1; pegas.add(lilit);
+  }
+  return { grup:g, pegas };
+}
+const katupHisap = buatKatup(-0.52, M.biru);
+const katupBuang = buatKatup( 0.52, M.merah);
+
+/* saluran hisap & buang */
+function pipa(titik, mat){
+  const kurva = new THREE.CatmullRomCurve3(titik.map(p=>new THREE.Vector3(...p)));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(kurva, 32, 0.24, 14), mat);
+  m.castShadow = true; mesin.add(m); return m;
+}
+pipa([[-0.52,2.5,0],[-1.5,2.75,0],[-2.5,2.6,0],[-3.1,2.05,0]], M.biru);
+pipa([[ 0.52,2.5,0],[ 1.5,2.75,0],[ 2.5,2.6,0],[ 3.1,2.0,0]], M.bajaGelap);
+const saringan = cyl(0.42,0.42,0.55,M.hitam,-3.15,1.85,0,24); mesin.add(saringan);
+const knalpot  = cyl(0.34,0.4,0.8,M.baja,3.15,1.7,0,24);   mesin.add(knalpot);
+
+/* busi */
+const busi = new THREE.Group(); busi.position.set(0, 2.95, 0.35); busi.rotation.z = 0.18; mesin.add(busi);
+busi.add(cyl(0.11,0.13,0.5,M.putih,0,0.25,0));
+busi.add(cyl(0.15,0.15,0.22,M.bajaGelap,0,-0.08,0,6));
+busi.add(cyl(0.045,0.045,0.34,M.baja,0,-0.34,0));
+const kabelBusi = pipa([[0.1,3.55,0.35],[0.9,3.9,0.2],[1.9,3.8,-0.2]], M.merah);
+const apiLight = new THREE.PointLight(0xffa63d, 0, 6); apiLight.position.set(0,2.15,0.3); mesin.add(apiLight);
+const kilat = new THREE.Mesh(new THREE.SphereGeometry(0.34,18,14),
+  new THREE.MeshBasicMaterial({ color:0xffd76a, transparent:true, opacity:0 }));
+kilat.position.set(0,2.12,0.25); mesin.add(kilat);
+
+/* partikel gas di ruang bakar */
+const N_PART = 260;
+const posPart = new Float32Array(N_PART*3), seedPart = [];
+for(let i=0;i<N_PART;i++){
+  seedPart.push({ a:Math.random()*Math.PI*2, r:Math.sqrt(Math.random())*0.8,
+                  h:Math.random(), s:0.6+Math.random()*1.4 });
+}
+const geoPart = new THREE.BufferGeometry();
+geoPart.setAttribute('position', new THREE.BufferAttribute(posPart,3));
+const matPart = new THREE.PointsMaterial({ color:0x55baff, size:0.11, transparent:true, opacity:.85, depthWrite:false });
+const partikel = new THREE.Points(geoPart, matPart); mesin.add(partikel);
+
+/* label sprite */
+function buatLabel(teks, x,y,z){
+  const c = document.createElement('canvas'); c.width=256; c.height=72;
+  const g = c.getContext('2d');
+  g.fillStyle='rgba(20,40,60,.88)'; g.beginPath(); g.roundRect(4,8,248,56,16); g.fill();
+  g.fillStyle='#fff'; g.font='bold 30px system-ui'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(teks,128,38);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(c), transparent:true, depthTest:false }));
+  sp.scale.set(1.5,0.42,1); sp.position.set(x,y,z); sp.visible=false; mesin.add(sp); return sp;
+}
+const labelList = [
+  buatLabel('Busi', 0.9, 3.5, 0.4), buatLabel('Katup Hisap', -1.7, 3.3, 0),
+  buatLabel('Katup Buang', 1.7, 3.3, 0), buatLabel('Piston', -1.85, 0.9, 0.4),
+  buatLabel('Stang Piston', 1.95, -0.2, 0.4), buatLabel('Poros Engkol', -1.9, -1.5, 0.4),
+  buatLabel('Flywheel', 1.7, -2.1, 1.2),
+];
+
+/* ---------- narasi & babak ---------- */
+const BABAK = [
+  { nama:'Intro', label:'● Intro',
+    teks:'Ini mesin bensin empat tak! Satu piston, dua katup, satu busi. Empat langkah, dua putaran kruk. Ayo kita lihat cara kerjanya!',
+    tek:8, suhu:8, warna:0x9fd8ff },
+  { nama:'1. Hisap', label:'● 1 · Langkah Hisap',
+    teks:'Langkah satu: Hisap! Katup hisap terbuka, piston turun menyedot campuran udara dan bensin masuk ke silinder.',
+    tek:18, suhu:14, warna:0x55baff },
+  { nama:'2. Kompresi', label:'● 2 · Langkah Kompresi',
+    teks:'Langkah dua: Kompresi! Kedua katup tertutup, piston naik memampatkan campuran gas sampai padat dan panas.',
+    tek:78, suhu:62, warna:0xff9a3d },
+  { nama:'3. Usaha', label:'● 3 · Langkah Usaha',
+    teks:'Langkah tiga: Usaha! Busi memercikkan api, gas meledak keras dan menendang piston turun untuk memutar poros!',
+    tek:100, suhu:100, warna:0xffd76a },
+  { nama:'4. Buang', label:'● 4 · Langkah Buang',
+    teks:'Langkah empat: Buang! Katup buang terbuka, piston naik mendorong asap sisa pembakaran keluar lewat knalpot.',
+    tek:30, suhu:48, warna:0x9aa5ad },
+];
+const elNarasi = document.getElementById('narasi');
+const elStep = document.getElementById('stepLabel');
+const elDeg = document.getElementById('deg');
+const elDegSub = document.getElementById('degSub');
+const barTek = document.getElementById('barTek'), barSuhu = document.getElementById('barSuhu');
+const scrub = document.getElementById('scrub');
+let kataEls = [], babakAktif = -2;
+function tampilNarasi(idx){
+  if(idx === babakAktif) return; babakAktif = idx;
+  const b = BABAK[idx+1];
+  elStep.textContent = b.label;
+  elNarasi.innerHTML = b.teks.split(' ').map(k=>'<span class="w">'+k+'</span>').join(' ');
+  kataEls = [...elNarasi.querySelectorAll('.w')];
+  document.querySelectorAll('#babakRow button').forEach(btn=>{
+    btn.classList.toggle('aktif', +btn.dataset.babak === idx);
+  });
+}
+
+/* ---------- state ---------- */
+let sudut = 0;            // 0..720
+let intro = true, introT = 0;
+let main = true, kecepatan = 1;
+let modeCut = 0;          // 0 cutaway, 1 terbuka, 2 tembus
+let labelOn = false, sfxOn = false, autoCam = true;
+const DURASI_INTRO = 6, DERAJAT_PER_DETIK = 30;
+
+controls.addEventListener('start', ()=>{ if(autoCam){ autoCam=false; btnCam.classList.remove('nyala'); } });
+
+/* ---------- SFX sintetis ---------- */
+let audioCtx = null;
+function bunyi(jenis){
+  if(!sfxOn) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    const t = audioCtx.currentTime;
+    if(jenis === 'ledak'){
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate*0.35, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for(let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/d.length, 2.2);
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const f = audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 420;
+      const g = audioCtx.createGain(); g.gain.setValueAtTime(.9,t); g.gain.exponentialRampToValueAtTime(.01,t+.35);
+      src.connect(f).connect(g).connect(audioCtx.destination); src.start();
+      const osc = audioCtx.createOscillator(), og = audioCtx.createGain();
+      osc.frequency.setValueAtTime(90,t); osc.frequency.exponentialRampToValueAtTime(42,t+.3);
+      og.gain.setValueAtTime(.7,t); og.gain.exponentialRampToValueAtTime(.01,t+.32);
+      osc.connect(og).connect(audioCtx.destination); osc.start(); osc.stop(t+.35);
+    } else {
+      const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(jenis==='hisap'?300:180, t);
+      osc.frequency.exponentialRampToValueAtTime(jenis==='hisap'?620:90, t+.28);
+      g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.12,t+.06);
+      g.gain.exponentialRampToValueAtTime(.0001,t+.3);
+      osc.connect(g).connect(audioCtx.destination); osc.start(); osc.stop(t+.32);
+    }
+  }catch(e){}
+}
+
+/* ---------- tombol ---------- */
+const btnPlay = document.getElementById('btnPlay');
+const btnSpeed = document.getElementById('btnSpeed');
+const btnCut = document.getElementById('btnCut');
+const btnLabel = document.getElementById('btnLabel');
+const btnSfx = document.getElementById('btnSfx');
+const btnCam = document.getElementById('btnCam');
+btnCam.classList.add('nyala');
+
+btnPlay.onclick = ()=>{ main = !main; btnPlay.textContent = main ? '⏸ Pause' : '▶ Play'; };
+const PILIHAN_SPEED = [0.5,1,2]; let idxSpeed = 1;
+btnSpeed.onclick = ()=>{ idxSpeed = (idxSpeed+1)%3; kecepatan = PILIHAN_SPEED[idxSpeed];
+  btnSpeed.textContent = kecepatan + '×'; };
+const NAMA_CUT = ['Cutaway','Terbuka','Tembus'];
+btnCut.onclick = ()=>{
+  modeCut = (modeCut+1)%3; btnCut.textContent = NAMA_CUT[modeCut];
+  blokParts.forEach(p=>{
+    p.visible = modeCut !== 1;
+    p.material = p.material; // material bersama, atur transparansi global di bawah
+  });
+  [M.kuning,M.kuning2].forEach(m=>{ m.transparent = modeCut===2; m.opacity = modeCut===2 ? .22 : 1; m.needsUpdate = true; });
+  liner.visible = modeCut !== 1;
+};
+btnLabel.onclick = ()=>{ labelOn = !labelOn; btnLabel.classList.toggle('nyala',labelOn);
+  labelList.forEach(l=>l.visible = labelOn); };
+btnSfx.onclick = ()=>{ sfxOn = !sfxOn; btnSfx.textContent = sfxOn ? '🔊 SFX' : '🔇 SFX';
+  btnSfx.classList.toggle('nyala',sfxOn); if(sfxOn) bunyi('hisap'); };
+btnCam.onclick = ()=>{ autoCam = !autoCam; btnCam.classList.toggle('nyala',autoCam); };
+
+document.querySelectorAll('#babakRow button').forEach(btn=>{
+  btn.onclick = ()=>{
+    const b = +btn.dataset.babak;
+    if(b === -1){ intro = true; introT = 0; sudut = 0; }
+    else { intro = false; sudut = b*180 + 1; }
+    main = true; btnPlay.textContent = '⏸ Pause';
+  };
+});
+let scrubbing = false;
+scrub.addEventListener('pointerdown', ()=> scrubbing = true);
+addEventListener('pointerup', ()=> scrubbing = false);
+scrub.addEventListener('input', ()=>{ intro = false; sudut = +scrub.value; });
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ---------- kinematika & update ---------- */
+const warnaTmp = new THREE.Color(), warnaTarget = new THREE.Color();
+let babakSebelumnya = -9, sudahMeledak = false;
+const camTargetPos = new THREE.Vector3();
+const CAM_POS = [
+  new THREE.Vector3(4.6,1.6,8.6),   // intro
+  new THREE.Vector3(-4.4,2.2,7.6),  // hisap
+  new THREE.Vector3(3.4,2.6,7.2),   // kompresi
+  new THREE.Vector3(4.8,1.2,7.8),   // usaha
+  new THREE.Vector3(-3.6,2.4,7.8),  // buang
+];
+
+function updateMesin(dt, waktu){
+  const rad = sudut * Math.PI/180;
+  const babak = intro ? -1 : Math.min(3, Math.floor(sudut/180));
+  const progres = intro ? introT/DURASI_INTRO : (sudut - babak*180)/180;
+  tampilNarasi(babak);
+
+  if(babak !== babakSebelumnya){
+    if(babak === 0) bunyi('hisap');
+    if(babak === 3) bunyi('buang');
+    babakSebelumnya = babak;
+  }
+  // ledakan tepat di awal langkah usaha
+  if(!intro && sudut >= 360 && sudut < 372 && !sudahMeledak){ sudahMeledak = true; bunyi('ledak'); }
+  if(sudut < 350) sudahMeledak = false;
+
+  /* slider-crank: theta 0 = TDC */
+  const pinX = R * Math.sin(rad), pinY = KRUK_Y + R * Math.cos(rad);
+  const pinPistonY = pinY + Math.sqrt(L*L - pinX*pinX);
+  piston.position.y = pinPistonY + 0.18;
+  kruk.rotation.z = -rad;
+  // stang: dari pin kruk ke pin piston
+  stang.position.set(pinX, pinY, 0);
+  const dx = 0 - pinX, dy = pinPistonY - pinY;
+  const panjang = Math.hypot(dx,dy);
+  stang.rotation.z = Math.atan2(dy,dx) - Math.PI/2;
+  batangStang.scale.y = panjang; batangStang.position.y = panjang/2;
+  mataKecil.position.y = panjang;
+
+  /* katup */
+  const liftHisap = (!intro && sudut < 180) ? Math.sin(sudut*Math.PI/180) * 0.3 : 0;
+  const liftBuang = (!intro && sudut >= 540) ? Math.sin((sudut-540)*Math.PI/180) * 0.3 : 0;
+  katupHisap.grup.position.y = -liftHisap;
+  katupBuang.grup.position.y = -liftBuang;
+  katupHisap.pegas.scale.y = 1 - liftHisap*0.9;
+  katupBuang.pegas.scale.y = 1 - liftBuang*0.9;
+
+  /* api busi & kilatan */
+  const api = (!intro && sudut >= 358 && sudut <= 392)
+    ? Math.max(0, 1 - Math.abs(sudut-366)/26) : 0;
+  apiLight.intensity = api * 26;
+  kilat.material.opacity = api * 0.85;
+  const skalaKilat = 0.7 + api*1.5; kilat.scale.set(skalaKilat,skalaKilat,skalaKilat);
+  mesin.position.y = api > 0.4 ? Math.sin(waktu*90)*0.012*api : 0;
+
+  /* partikel gas */
+  const b = BABAK[babak+1];
+  warnaTarget.setHex(b.warna);
+  matPart.color.lerp(warnaTarget, Math.min(1, dt*4));
+  const atasPiston = piston.position.y + 0.58, atap = 2.24;
+  const tinggi = Math.max(0.12, atap - atasPiston);
+  const pusaran = babak === 2 ? 3.2 : 1.1;
+  for(let i=0;i<N_PART;i++){
+    const s = seedPart[i];
+    const a = s.a + waktu * s.s * pusaran;
+    posPart[i*3]   = Math.cos(a) * s.r;
+    posPart[i*3+1] = atasPiston + ((s.h + waktu*0.05*s.s) % 1) * tinggi;
+    posPart[i*3+2] = Math.sin(a) * s.r * 0.8;
+  }
+  geoPart.attributes.position.needsUpdate = true;
+  matPart.opacity = babak === 0 ? 0.35 + progres*0.55 : 0.88;
+  matPart.size = babak === 2 ? 0.15 : 0.11;
+
+  /* HUD */
+  elDeg.textContent = Math.round(sudut) + '°';
+  elDegSub.textContent = 'Putaran Kruk ' + (sudut < 360 ? '1' : '2') + '/2 · ' + b.nama;
+  const bBerikut = BABAK[Math.min(4, babak+2)];
+  const tek = b.tek + (bBerikut.tek - b.tek) * progres;
+  const suhu = b.suhu + (bBerikut.suhu - b.suhu) * progres;
+  barTek.style.width = tek + '%'; barSuhu.style.width = suhu + '%';
+  if(!scrubbing) scrub.value = sudut;
+  const kataOn = Math.floor(progres * kataEls.length);
+  kataEls.forEach((el,i)=> el.classList.toggle('on', i <= kataOn));
+
+  /* auto camera */
+  if(autoCam && !scrubbing){
+    camTargetPos.copy(CAM_POS[babak+1]);
+    camera.position.lerp(camTargetPos, Math.min(1, dt*1.4));
+  }
+}
+
+const clock = new THREE.Clock();
+function loop(){
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const waktu = clock.elapsedTime;
+  if(main && !scrubbing){
+    if(intro){
+      introT += dt * kecepatan;
+      if(introT >= DURASI_INTRO){ intro = false; sudut = 0; }
+    } else {
+      sudut += DERAJAT_PER_DETIK * kecepatan * dt;
+      if(sudut >= 720) sudut -= 720;
+    }
+  }
+  updateMesin(dt, waktu);
+  controls.update();
+  renderer.render(scene, camera);
+}
+tampilNarasi(-1);
+loop();
+</script>
+</body>
+</html>
